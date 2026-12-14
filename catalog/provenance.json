@@ -207,7 +207,7 @@
         }
       ],
       "changes": [
-        "Native Windows: deliver through the session's LOCAL named pipe (\\\\.\\pipe\\LOCAL\\cc-msg-<hex>) instead of a Unix socket; read managed settings from %ProgramFiles%\\ClaudeCode."
+        "Native Windows: send refuses with a clear error, because Windows inboxes require the receiver's own messaging token (never borrowed); find and policy inspection work, with managed settings read from %ProgramFiles%\\ClaudeCode."
       ],
       "changed_files": [
         "skills/message-claude/SKILL.md",

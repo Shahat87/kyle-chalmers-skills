@@ -203,10 +203,20 @@ class SubmissionUncertainError(OSError):
     """A socket write failed after submission began; receipt must be checked."""
 
 
+# Native Windows inboxes are named pipes, but Claude Code closes any connection whose first
+# line is not {"type":"auth","token":<the receiving session's own messaging token>} and
+# delivers nothing (code.claude.com/docs/en/cross-session-messaging). This helper never
+# borrows another session's token, so an external poster cannot deliver on Windows.
+WINDOWS_NO_DELIVERY = ('Native Windows inboxes require the receiving session\'s own messaging '
+                       'token as an auth line; this helper does not borrow tokens, so delivery '
+                       'from an external process is not possible. Use message-codex from the '
+                       'Claude side instead (Claude sends, then reads the Codex reply).')
+
+
 def post_socket(path, text):
     """Submit one ready JSON line. No auth line: this is an external peer."""
     if os.name == 'nt':
-        return post_pipe(path, text)
+        raise ValueError(WINDOWS_NO_DELIVERY)
     if not hasattr(socket, 'AF_UNIX'):
         raise ValueError('Unix socket delivery requires macOS or Linux')
     path = Path(path)
@@ -223,25 +233,6 @@ def post_socket(path, text):
         except OSError as exc:
             raise SubmissionUncertainError('Socket write failed; receipt may still arrive') from exc
     # There is no acknowledgment protocol; inspect the transcript separately.
-
-
-# On Windows, Claude Code registers a named pipe in the caller's logon-session namespace
-# (\\.\pipe\LOCAL\...), which other logon sessions cannot open. That namespace stands in
-# for the Unix socket's owner check.
-WINDOWS_PIPE = re.compile(r'\\\\\.\\pipe\\LOCAL\\cc-msg-[0-9a-f]+')
-
-
-def post_pipe(path, text):
-    """Windows twin of the socket write: one JSON line to the session's inbox pipe."""
-    if not isinstance(path, str) or not WINDOWS_PIPE.fullmatch(path):
-        raise ValueError('Target must be a Claude Code inbox pipe (\\\\.\\pipe\\LOCAL\\cc-msg-...)')
-    data = (json.dumps({'type': 'user', 'message': {'role': 'user', 'content': text}})
-            + '\n').encode()
-    with open(path, 'wb', buffering=0) as client:  # connect failure -> submission_failed
-        try:
-            client.write(data)
-        except OSError as exc:
-            raise SubmissionUncertainError('Pipe write failed; receipt may still arrive') from exc
 
 
 def sender_defaults():
@@ -457,8 +448,7 @@ def main(argv=None):
                     outcome.update(status='submission_failed', submitted=False, error=str(exc))
                     print(json.dumps(outcome, indent=2))
                     return 1
-                outcome.update(submitted=True,
-                               transport='named_pipe' if os.name == 'nt' else 'unix_socket')
+                outcome.update(submitted=True, transport='unix_socket')
                 try:
                     outcome.update(poll_reply(path, msg_id, args.wait, delivery_only=True))
                 except (OSError, ValueError) as exc:
