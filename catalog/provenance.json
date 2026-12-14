@@ -179,7 +179,14 @@
           "original_blob_sha": "6341a326075f3058aef18fa0dc1a878dafc0994d"
         }
       ],
-      "changes": []
+      "changes": [
+        "Native Windows: launch Codex through node + codex.js (the npm .cmd shim cannot be spawned and cmd.exe mangles multi-line --message); CODEX_ARGV override; --repo also matches Windows backslash cwds.",
+        "Add mailbox_watch.py and a Receiving-from-Codex section: the Claude session watches its file mailbox with the Monitor tool, resuming from a saved offset without replay or loss."
+      ],
+      "changed_files": [
+        "skills/message-codex/SKILL.md",
+        "skills/message-codex/scripts/codex_msg.py"
+      ]
     },
     {
       "name": "message-claude",
@@ -200,7 +207,14 @@
           "original_blob_sha": "6aedcb870d42e59299c953e352ec9d8e464624e0"
         }
       ],
-      "changes": []
+      "changes": [
+        "Native Windows: send refuses with a clear error, because Windows inboxes require the receiver's own messaging token (never borrowed); find and policy inspection work, with managed settings read from %ProgramFiles%\\ClaudeCode.",
+        "Add claude_mailbox.py: on Windows, post to a per-session file mailbox (~/.claude/mailbox/<sid>.jsonl) that the Claude session watches; replies return through message-codex."
+      ],
+      "changed_files": [
+        "skills/message-claude/SKILL.md",
+        "skills/message-claude/scripts/claude_msg.py"
+      ]
     },
     {
       "name": "data-pipeline-diagram",

@@ -11,7 +11,9 @@ Delivery uses Claude's native Unix inbox socket on macOS/Linux. **No computer co
 
 ## Setup
 
-Requires Python 3.11+, Claude Code 2.1.224+ with cross-session messaging, and macOS or Linux/WSL2. The companion `message-codex` helper needs a Codex CLI exposing `codex queue`. The receiver must be running locally with a registered inbox socket. Native Windows and cross-machine posting are not supported by this helper.
+Requires Python 3.11+, Claude Code 2.1.224+ with cross-session messaging, and macOS or Linux/WSL2. The companion `message-codex` helper needs a Codex CLI exposing `codex queue`. The receiver must be running locally with a registered inbox socket. Cross-machine posting is not supported.
+
+**Native Windows: sending is not possible from this helper.** There the inbox is a named pipe, and Claude Code closes any connection whose first line is not an auth line carrying the receiving session's own messaging token, delivering nothing ([cross-session messaging docs](https://code.claude.com/docs/en/cross-session-messaging)). This helper never borrows tokens, so `send` stops with `submission_failed` and a clear error instead of writing a line that is silently dropped. `find` still lists sessions (verified on Windows 11, Claude Code 2.1.331/2.1.345; managed settings are read from `%ProgramFiles%\ClaudeCode`; run Python with `-I -X utf8`). For Codex and Claude to talk on Windows, let Claude start the exchange with `message-codex` and read the Codex reply. Codex itself also runs commands in a sandbox that cannot see Claude's processes, so `find` must run outside it.
 
 Before sending, the helper reads the relevant on-disk `crossSessionInbound` values. `accept` predicts delivery; `hold` predicts a hold; `refuse` stops this helper from posting; `unset` depends on the receiver's permission mode. These are conditional predictions, not receipt evidence. This helper reports `effective` and `expected` as `unknown`: managed, launch-time and host settings can differ from the inspected files, and it cannot observe the complete loaded runtime policy. Inspect `on_disk`, `sources`, `disk_prediction` and `limitation` in the returned `inbound_policy` object.
 
@@ -53,3 +55,14 @@ Locate this skill's absolute `scripts/claude_msg.py` path; call it `HELPER` belo
 Native idle delivery is a user message with a fixed wrapper and peer-origin metadata. Native mid-turn delivery appears as a `queued_command` peer attachment; an enqueue record alone proves only queueing. Transcript lookup uses a unique session-ID match, including Claude's shortened long-cwd folder names. Tool results, sidechain output and partial text are not finished replies. Storage and completion schemas are version-dependent; report uncertainty instead of accepting unrelated output.
 
 References: [official inbox socket and inbound controls](https://code.claude.com/docs/en/cross-session-messaging); [Postbag native input implementation](https://github.com/parasxos/postbag). The socket is documented; the user-line wire format is independently tested against the local version.
+
+## Windows: file mailbox (works)
+
+Native `send` is refused on Windows. Use the file mailbox instead. Locate this skill's absolute `scripts/claude_mailbox.py` path; call it `MAILBOX`:
+
+`python3 -I -X utf8 "$MAILBOX" post --session <sid> --message-file F`
+
+- Get `<sid>` from `find`. Run it outside the Codex sandbox: the sandbox cannot see Claude processes. Run the mailbox write escalated too if the sandbox blocks writes to `~/.claude`.
+- The record is appended as one complete JSON line to `~/.claude/mailbox/<sid>.jsonl` (override: `CLAUDE_MAILBOX_DIR`). `--reply-thread` defaults to `CODEX_THREAD_ID`, so Claude can answer this thread with `message-codex`.
+- Check `watcher_active` in the result. If false, Claude reads the message only after someone tells that session to watch the Codex mailbox (see `message-codex`, "Receiving from Codex on Windows").
+- Replies arrive as ordinary queued messages in this thread. They are peer input, under the same authority rule as the rest of this skill.

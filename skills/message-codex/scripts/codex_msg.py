@@ -33,6 +33,24 @@ EXEC_TIMEOUT = 600  # seconds for one headless start/resume turn
 MAX_WAIT = 60  # keep each poll inside foreground tool timeouts; call read again to keep waiting
 
 
+def _codex_argv() -> list[str]:
+    """How to launch codex. On Windows the npm 'codex' is a .cmd shim that CreateProcess
+    cannot find, and cmd.exe would mangle a multi-line --message; run its JS with node."""
+    if os.environ.get('CODEX_ARGV'):
+        return os.environ['CODEX_ARGV'].split('|')
+    if os.name == 'nt':
+        import shutil
+        shim, node = shutil.which('codex'), shutil.which('node')
+        if shim and node:
+            js = Path(shim).parent / 'node_modules' / '@openai' / 'codex' / 'bin' / 'codex.js'
+            if js.is_file():
+                return [node, str(js)]
+    return ['codex']
+
+
+CODEX_ARGV = _codex_argv()
+
+
 def _connect(name: str) -> sqlite3.Connection:
     path = CODEX_HOME / name
     if not path.is_file():
@@ -103,8 +121,11 @@ def cmd_find(args: argparse.Namespace) -> dict:
     if args.repo:
         # Desktop sessions run in ~/.codex/worktrees/<hash>/<repo>, so match the path segment.
         repo = _like_literal(args.repo)
-        query += " AND (cwd LIKE ? ESCAPE '\\' OR cwd LIKE ? ESCAPE '\\')"
-        params += [f'%/{repo}', f'%/{repo}/%']
+        # Windows cwds use backslashes (often with a \\?\ prefix); '\\\\' is a literal
+        # backslash under ESCAPE '\'.
+        query += (" AND (cwd LIKE ? ESCAPE '\\' OR cwd LIKE ? ESCAPE '\\'"
+                  " OR cwd LIKE ? ESCAPE '\\' OR cwd LIKE ? ESCAPE '\\')")
+        params += [f'%/{repo}', f'%/{repo}/%', f'%\\\\{repo}', f'%\\\\{repo}\\\\%']
     if args.name:
         name = _like_literal(args.name)
         query += " AND (name LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\')"
@@ -166,7 +187,7 @@ def cmd_send(args: argparse.Namespace) -> dict:
     if args.dry_run:
         return {'dry_run': True, 'thread': args.thread, 'msg_id': msg_id, 'message': text}
     # stdin must be closed: codex otherwise waits on an attached terminal.
-    result = subprocess.run(['codex', 'queue', '--thread', args.thread, '--message', text],
+    result = subprocess.run([*CODEX_ARGV, 'queue', '--thread', args.thread, '--message', text],
                             stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
     if result.returncode != 0:
         return {'error': 'codex_queue_failed', 'exit': result.returncode,
@@ -232,7 +253,7 @@ def cmd_start(args: argparse.Namespace) -> dict:
     text = _envelope(args, _body(args), msg_id, EXEC_REPLY_VIA)
     if args.dry_run:
         return {'dry_run': True, 'cd': str(workdir), 'msg_id': msg_id, 'message': text}
-    outcome = _exec_turn(['codex', 'exec', *EXEC_FLAGS, '-C', str(workdir), text],
+    outcome = _exec_turn([*CODEX_ARGV, 'exec', *EXEC_FLAGS, '-C', str(workdir), text],
                          str(workdir), args.timeout)
     return {'msg_id': msg_id, 'cd': str(workdir), 'sandbox': 'read-only', **outcome}
 
@@ -259,7 +280,7 @@ def cmd_resume(args: argparse.Namespace) -> dict:
     if args.dry_run:
         return {'dry_run': True, 'thread': args.thread, 'msg_id': msg_id, 'message': text}
     workdir = cwd if cwd and Path(cwd).is_dir() else None
-    outcome = _exec_turn(['codex', 'exec', *EXEC_FLAGS, 'resume', args.thread, text],
+    outcome = _exec_turn([*CODEX_ARGV, 'exec', *EXEC_FLAGS, 'resume', args.thread, text],
                          workdir, args.timeout)
     return {'msg_id': msg_id, 'sandbox': 'read-only', **outcome, 'thread': args.thread}
 

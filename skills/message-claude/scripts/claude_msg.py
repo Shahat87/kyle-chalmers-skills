@@ -130,7 +130,8 @@ def disk_inbound_policy(sources):
 
 def policy_sources(session, claude_home):
     managed_dir = Path('/Library/Application Support/ClaudeCode') if sys.platform == 'darwin' \
-        else Path('/etc/claude-code')
+        else Path(os.environ.get('ProgramFiles', r'C:\Program Files'), 'ClaudeCode') \
+        if os.name == 'nt' else Path('/etc/claude-code')
     sources = [('managed', managed_dir / 'managed-settings.json')]
     sources.extend(('managed', p) for p in sorted((managed_dir / 'managed-settings.d').glob('*.json')))
     sources.append(('user', claude_home / 'settings.json'))
@@ -202,8 +203,20 @@ class SubmissionUncertainError(OSError):
     """A socket write failed after submission began; receipt must be checked."""
 
 
+# Native Windows inboxes are named pipes, but Claude Code closes any connection whose first
+# line is not {"type":"auth","token":<the receiving session's own messaging token>} and
+# delivers nothing (code.claude.com/docs/en/cross-session-messaging). This helper never
+# borrows another session's token, so an external poster cannot deliver on Windows.
+WINDOWS_NO_DELIVERY = ('Native Windows inboxes require the receiving session\'s own messaging '
+                       'token as an auth line; this helper does not borrow tokens, so delivery '
+                       'from an external process is not possible. Use message-codex from the '
+                       'Claude side instead (Claude sends, then reads the Codex reply).')
+
+
 def post_socket(path, text):
     """Submit one ready JSON line. No auth line: this is an external peer."""
+    if os.name == 'nt':
+        raise ValueError(WINDOWS_NO_DELIVERY)
     if not hasattr(socket, 'AF_UNIX'):
         raise ValueError('Unix socket delivery requires macOS or Linux')
     path = Path(path)
