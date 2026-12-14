@@ -179,7 +179,13 @@
           "original_blob_sha": "6341a326075f3058aef18fa0dc1a878dafc0994d"
         }
       ],
-      "changes": []
+      "changes": [
+        "Native Windows: launch Codex through node + codex.js (the npm .cmd shim cannot be spawned and cmd.exe mangles multi-line --message); CODEX_ARGV override; --repo also matches Windows backslash cwds."
+      ],
+      "changed_files": [
+        "skills/message-codex/SKILL.md",
+        "skills/message-codex/scripts/codex_msg.py"
+      ]
     },
     {
       "name": "message-claude",
@@ -200,7 +206,13 @@
           "original_blob_sha": "6aedcb870d42e59299c953e352ec9d8e464624e0"
         }
       ],
-      "changes": []
+      "changes": [
+        "Native Windows: deliver through the session's LOCAL named pipe (\\\\.\\pipe\\LOCAL\\cc-msg-<hex>) instead of a Unix socket; read managed settings from %ProgramFiles%\\ClaudeCode."
+      ],
+      "changed_files": [
+        "skills/message-claude/SKILL.md",
+        "skills/message-claude/scripts/claude_msg.py"
+      ]
     },
     {
       "name": "data-pipeline-diagram",
