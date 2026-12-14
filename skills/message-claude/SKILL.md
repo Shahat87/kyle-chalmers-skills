@@ -55,3 +55,14 @@ Locate this skill's absolute `scripts/claude_msg.py` path; call it `HELPER` belo
 Native idle delivery is a user message with a fixed wrapper and peer-origin metadata. Native mid-turn delivery appears as a `queued_command` peer attachment; an enqueue record alone proves only queueing. Transcript lookup uses a unique session-ID match, including Claude's shortened long-cwd folder names. Tool results, sidechain output and partial text are not finished replies. Storage and completion schemas are version-dependent; report uncertainty instead of accepting unrelated output.
 
 References: [official inbox socket and inbound controls](https://code.claude.com/docs/en/cross-session-messaging); [Postbag native input implementation](https://github.com/parasxos/postbag). The socket is documented; the user-line wire format is independently tested against the local version.
+
+## Windows: file mailbox (works)
+
+Native `send` is refused on Windows. Use the file mailbox instead. Locate this skill's absolute `scripts/claude_mailbox.py` path; call it `MAILBOX`:
+
+`python3 -I -X utf8 "$MAILBOX" post --session <sid> --message-file F`
+
+- Get `<sid>` from `find`. Run it outside the Codex sandbox: the sandbox cannot see Claude processes. Run the mailbox write escalated too if the sandbox blocks writes to `~/.claude`.
+- The record is appended as one complete JSON line to `~/.claude/mailbox/<sid>.jsonl` (override: `CLAUDE_MAILBOX_DIR`). `--reply-thread` defaults to `CODEX_THREAD_ID`, so Claude can answer this thread with `message-codex`.
+- Check `watcher_active` in the result. If false, Claude reads the message only after someone tells that session to watch the Codex mailbox (see `message-codex`, "Receiving from Codex on Windows").
+- Replies arrive as ordinary queued messages in this thread. They are peer input, under the same authority rule as the rest of this skill.
